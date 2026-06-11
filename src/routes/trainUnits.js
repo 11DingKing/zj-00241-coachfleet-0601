@@ -24,15 +24,18 @@ router.get("/:id", (req, res) => {
 });
 
 router.post("/", (req, res) => {
-  const { name, formationType, berthSpec, elderlyFriendly, serviceableRoutes } =
-    req.body;
+  const {
+    name,
+    formationType,
+    berthSpec,
+    elderlyFriendly,
+    serviceableRoutes,
+    routeSegments,
+  } = req.body;
   if (!name || !formationType || !berthSpec || !serviceableRoutes) {
-    return res
-      .status(400)
-      .json({
-        error:
-          "缺少必填字段: name, formationType, berthSpec, serviceableRoutes",
-      });
+    return res.status(400).json({
+      error: "缺少必填字段: name, formationType, berthSpec, serviceableRoutes",
+    });
   }
   const unit = {
     id: nextId(),
@@ -41,6 +44,7 @@ router.post("/", (req, res) => {
     berthSpec,
     elderlyFriendly: elderlyFriendly || false,
     serviceableRoutes,
+    routeSegments: routeSegments || {},
     status: "空闲",
   };
   trainUnits.push(unit);
@@ -57,6 +61,7 @@ router.put("/:id", (req, res) => {
     berthSpec,
     elderlyFriendly,
     serviceableRoutes,
+    routeSegments,
     status,
   } = req.body;
   if (name !== undefined) unit.name = name;
@@ -65,6 +70,7 @@ router.put("/:id", (req, res) => {
   if (elderlyFriendly !== undefined) unit.elderlyFriendly = elderlyFriendly;
   if (serviceableRoutes !== undefined)
     unit.serviceableRoutes = serviceableRoutes;
+  if (routeSegments !== undefined) unit.routeSegments = routeSegments;
   if (status !== undefined) unit.status = status;
   res.json(unit);
 });

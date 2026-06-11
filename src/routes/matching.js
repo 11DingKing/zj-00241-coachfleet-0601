@@ -45,28 +45,47 @@ function isUnitAvailable(unit, departureDate, returnDate) {
   return { available: true };
 }
 
+function getMaxSegmentPassengers(segmentPassengers) {
+  if (!segmentPassengers || segmentPassengers.length === 0) return 0;
+  return Math.max(...segmentPassengers.map((s) => s.count));
+}
+
 router.post("/match", (req, res) => {
   const {
     route,
     departureDate,
     returnDate,
     passengerCount,
+    segmentPassengers,
     formationType,
     elderlyFriendly,
   } = req.body;
-  if (!route || !departureDate || !returnDate || !passengerCount) {
-    return res
-      .status(400)
-      .json({
-        error: "缺少必填字段: route, departureDate, returnDate, passengerCount",
-      });
+  if (!route || !departureDate || !returnDate) {
+    return res.status(400).json({
+      error: "缺少必填字段: route, departureDate, returnDate",
+    });
   }
+  if (
+    !passengerCount &&
+    (!segmentPassengers || segmentPassengers.length === 0)
+  ) {
+    return res.status(400).json({
+      error: "必须提供 passengerCount 或 segmentPassengers",
+    });
+  }
+
+  const effectivePassengerCount =
+    passengerCount || getMaxSegmentPassengers(segmentPassengers);
+  const maxSegmentCount = Math.max(
+    passengerCount || 0,
+    getMaxSegmentPassengers(segmentPassengers),
+  );
 
   const results = [];
 
   for (const unit of trainUnits) {
     if (!unit.serviceableRoutes.includes(route)) continue;
-    if (unit.berthSpec.totalBerths < passengerCount) continue;
+    if (unit.berthSpec.totalBerths < maxSegmentCount) continue;
     if (formationType && unit.formationType !== formationType) continue;
     if (
       elderlyFriendly !== undefined &&
@@ -75,6 +94,31 @@ router.post("/match", (req, res) => {
       continue;
 
     const check = isUnitAvailable(unit, departureDate, returnDate);
+
+    let segmentOccupancy = null;
+    if (unit.routeSegments && unit.routeSegments[route] && segmentPassengers) {
+      const segments = unit.routeSegments[route];
+      const segmentMap = {};
+      segmentPassengers.forEach((s) => {
+        segmentMap[`${s.from}-${s.to}`] = s.count;
+      });
+      segmentOccupancy = segments.map((seg) => {
+        const key = `${seg.from}-${seg.to}`;
+        const count = segmentMap[key] || 0;
+        const occupancyRate =
+          unit.berthSpec.totalBerths > 0
+            ? ((count / unit.berthSpec.totalBerths) * 100).toFixed(1)
+            : "0.0";
+        return {
+          from: seg.from,
+          to: seg.to,
+          passengerCount: count,
+          totalBerths: unit.berthSpec.totalBerths,
+          occupancyRate: `${occupancyRate}%`,
+        };
+      });
+    }
+
     results.push({
       unit: {
         id: unit.id,
@@ -84,6 +128,8 @@ router.post("/match", (req, res) => {
         elderlyFriendly: unit.elderlyFriendly,
         currentStatus: unit.status,
       },
+      maxSegmentPassengers: maxSegmentCount,
+      segmentOccupancy,
       available: check.available,
       reason: check.available ? null : check.reason,
     });
@@ -100,7 +146,9 @@ router.post("/match", (req, res) => {
       route,
       departureDate,
       returnDate,
-      passengerCount,
+      passengerCount: effectivePassengerCount,
+      segmentPassengers,
+      maxSegmentPassengers: maxSegmentCount,
       formationType,
       elderlyFriendly,
     },
