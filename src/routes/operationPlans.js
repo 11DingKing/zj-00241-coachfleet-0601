@@ -1,40 +1,15 @@
 const express = require("express");
 const { operationPlans, trainUnits, nextId } = require("../store");
+const {
+  getMaxSegmentPassengers,
+  createSchedulingUtils,
+} = require("../utils/scheduling");
+
+const store = { trainUnits, maintenanceSchedules: [], operationPlans };
+const schedulingUtils = createSchedulingUtils(store);
+const { buildSegmentOccupancy, canLockUnit, checkCapacity } = schedulingUtils;
 
 const VALID_STATUSES = ["需求受理", "车组锁定", "运力确认", "发车", "回库"];
-
-function getMaxSegmentPassengers(segmentPassengers) {
-  if (!segmentPassengers || segmentPassengers.length === 0) return 0;
-  return Math.max(...segmentPassengers.map((s) => s.count));
-}
-
-function buildSegmentOccupancy(plan, unit) {
-  if (!unit || !unit.routeSegments || !unit.routeSegments[plan.route]) {
-    return null;
-  }
-  const segments = unit.routeSegments[plan.route];
-  const segmentMap = {};
-  if (plan.segmentPassengers) {
-    plan.segmentPassengers.forEach((s) => {
-      segmentMap[`${s.from}-${s.to}`] = s.count;
-    });
-  }
-  return segments.map((seg) => {
-    const key = `${seg.from}-${seg.to}`;
-    const count = segmentMap[key] || 0;
-    const occupancyRate =
-      unit.berthSpec.totalBerths > 0
-        ? ((count / unit.berthSpec.totalBerths) * 100).toFixed(1)
-        : "0.0";
-    return {
-      from: seg.from,
-      to: seg.to,
-      passengerCount: count,
-      totalBerths: unit.berthSpec.totalBerths,
-      occupancyRate: `${occupancyRate}%`,
-    };
-  });
-}
 
 const router = express.Router();
 
@@ -145,7 +120,7 @@ router.post("/:id/lock", (req, res) => {
   if (!trainUnitId) return res.status(400).json({ error: "必须指定车组ID" });
   const unit = trainUnits.find((u) => u.id === trainUnitId);
   if (!unit) return res.status(404).json({ error: "车组不存在" });
-  if (unit.status !== "空闲") {
+  if (!canLockUnit(unit)) {
     return res
       .status(409)
       .json({ error: `车组当前状态为"${unit.status}"，不可锁定` });
@@ -154,7 +129,7 @@ router.post("/:id/lock", (req, res) => {
     plan.passengerCount,
     getMaxSegmentPassengers(plan.segmentPassengers),
   );
-  if (unit.berthSpec.totalBerths < maxPassengers) {
+  if (!checkCapacity(unit, maxPassengers)) {
     return res.status(409).json({
       error: `车组铺位不足: 最大区段人数 ${maxPassengers} 人，车组总铺位 ${unit.berthSpec.totalBerths} 个`,
     });

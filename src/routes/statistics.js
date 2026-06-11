@@ -4,40 +4,19 @@ const {
   maintenanceSchedules,
   operationPlans,
 } = require("../store");
+const {
+  daysBetween,
+  getMonthKey,
+  getMaxSegmentPassengers,
+  DEPARTED_STATUSES,
+  createSchedulingUtils,
+} = require("../utils/scheduling");
+
+const store = { trainUnits, maintenanceSchedules, operationPlans };
+const schedulingUtils = createSchedulingUtils(store);
+const { calculateSegmentWeightedOccupancy } = schedulingUtils;
 
 const router = express.Router();
-
-const DEPARTED_STATUSES = ["发车", "回库"];
-
-function daysBetween(start, end) {
-  const s = new Date(start);
-  const e = new Date(end);
-  return Math.ceil((e - s) / (1000 * 60 * 60 * 24)) + 1;
-}
-
-function getMonthKey(dateStr) {
-  const d = new Date(dateStr);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-}
-
-function calculateSegmentWeightedOccupancy(plan, unit) {
-  if (!unit) {
-    return { passengerSum: 0, capacitySum: 0 };
-  }
-  if (plan.segmentPassengers && plan.segmentPassengers.length > 0) {
-    const passengerSum = plan.segmentPassengers.reduce(
-      (sum, s) => sum + s.count,
-      0,
-    );
-    const segmentCount = plan.segmentPassengers.length;
-    const capacitySum = segmentCount * unit.berthSpec.totalBerths;
-    return { passengerSum, capacitySum };
-  }
-  return {
-    passengerSum: plan.passengerCount,
-    capacitySum: unit.berthSpec.totalBerths,
-  };
-}
 
 router.get("/by-unit", (req, res) => {
   const { trainUnitId, month } = req.query;
@@ -83,7 +62,7 @@ router.get("/by-unit", (req, res) => {
           ? ((passengerSum / capacitySum) * 100).toFixed(1)
           : "0.0";
       const maxSegmentPassengers = p.segmentPassengers
-        ? Math.max(...p.segmentPassengers.map((s) => s.count), 0)
+        ? getMaxSegmentPassengers(p.segmentPassengers)
         : p.passengerCount;
       return {
         planId: p.id,
