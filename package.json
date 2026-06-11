@@ -1,0 +1,13 @@
+{
+  "name": "railway-tour-fleet-scheduler",
+  "version": "1.0.0",
+  "description": "铁路旅游列车专用车组调度后台",
+  "main": "src/app.js",
+  "scripts": {
+    "start": "node src/app.js",
+    "dev": "node --watch src/app.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  }
+}
