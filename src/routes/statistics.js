@@ -7,6 +7,8 @@ const {
 
 const router = express.Router();
 
+const DEPARTED_STATUSES = ["发车", "回库"];
+
 function daysBetween(start, end) {
   const s = new Date(start);
   const e = new Date(end);
@@ -59,7 +61,10 @@ router.get("/by-unit", (req, res) => {
     }
 
     const completedTrips = plans.filter((p) => p.status === "回库").length;
-    const totalTrips = plans.length;
+    const departedPlans = plans.filter((p) =>
+      DEPARTED_STATUSES.includes(p.status),
+    );
+    const totalTrips = departedPlans.length;
 
     let weightedPassengerSum = 0;
     let weightedCapacitySum = 0;
@@ -69,8 +74,10 @@ router.get("/by-unit", (req, res) => {
         p,
         u,
       );
-      weightedPassengerSum += passengerSum;
-      weightedCapacitySum += capacitySum;
+      if (DEPARTED_STATUSES.includes(p.status)) {
+        weightedPassengerSum += passengerSum;
+        weightedCapacitySum += capacitySum;
+      }
       const planOccupancy =
         capacitySum > 0
           ? ((passengerSum / capacitySum) * 100).toFixed(1)
@@ -153,18 +160,23 @@ router.get("/by-month", (req, res) => {
         weightedCapacitySum: 0,
       };
     }
-    monthMap[key].trips++;
+    const isDeparted = DEPARTED_STATUSES.includes(p.status);
+    if (isDeparted) {
+      monthMap[key].trips++;
+    }
     if (p.status === "回库") monthMap[key].completedTrips++;
-    monthMap[key].totalPassengers += p.passengerCount;
-    const u = trainUnits.find((u2) => u2.id === p.trainUnitId);
-    if (u) {
-      monthMap[key].totalBerthCapacity += u.berthSpec.totalBerths;
-      const { passengerSum, capacitySum } = calculateSegmentWeightedOccupancy(
-        p,
-        u,
-      );
-      monthMap[key].weightedPassengerSum += passengerSum;
-      monthMap[key].weightedCapacitySum += capacitySum;
+    if (isDeparted) {
+      monthMap[key].totalPassengers += p.passengerCount;
+      const u = trainUnits.find((u2) => u2.id === p.trainUnitId);
+      if (u) {
+        monthMap[key].totalBerthCapacity += u.berthSpec.totalBerths;
+        const { passengerSum, capacitySum } = calculateSegmentWeightedOccupancy(
+          p,
+          u,
+        );
+        monthMap[key].weightedPassengerSum += passengerSum;
+        monthMap[key].weightedCapacitySum += capacitySum;
+      }
     }
   });
 
